@@ -10,6 +10,7 @@ the committed caches:
     data/greenspaces.json   layers.greenspace
     data/routes.json        layers.routes (clipped to Moabit)
     data/routes_full.json   layers.routes ("Vollständige Linien")
+    data/osm_meta.json      the extract's data timestamp, shown as "Stand" in the legends
 
 The Brandenburg file rather than Berlin's: the full S5 and S7 run out to
 Strausberg and Potsdam, which a Berlin-only extract would cut off.
@@ -39,6 +40,7 @@ from shapely.geometry import LineString, Point, box
 from layers import amenities, cycling, greenspace, routes
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
+META_PATH = "data/osm_meta.json"
 URL = "https://download.geofabrik.de/europe/germany/brandenburg-latest.osm.pbf"
 PBF = os.path.join(ROOT, "osm", "brandenburg-latest.osm.pbf")
 # A plain client name rather than the requests default; nothing identifying.
@@ -256,7 +258,13 @@ def extract(pbf=PBF):
 
 # --- caches --------------------------------------------------------------------------------
 
+def data_timestamp(pbf=PBF):
+    """The OSM data state of the extract (its replication timestamp, UTC)."""
+    return osmium.io.Reader(pbf, osmium.osm.NOTHING).header().get("osmosis_replication_timestamp")
+
+
 def build(pbf=PBF):
+    stamp = data_timestamp(pbf)
     els = extract(pbf)
     outputs = {
         amenities.CACHE_PATH: amenities.from_elements(els["amenities"]),
@@ -274,6 +282,9 @@ def build(pbf=PBF):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(rows, f)
         print(f"  {rel_path}: {before} -> {len(rows)}")
+    with open(os.path.join(ROOT, META_PATH), "w", encoding="utf-8") as f:
+        json.dump({"source": "Geofabrik brandenburg-latest.osm.pbf", "timestamp": stamp}, f)
+    print(f"  OSM data as of {stamp}")
 
 
 def _count(path):

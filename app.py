@@ -25,7 +25,7 @@ from layers.rent import YEARS as IBB_YEARS, ASKING_RENTS, BERLIN_MEDIAN_KEY
 from layers.greenspace import fetch_greenspaces, FEATURE_STYLE, LEGEND as GREEN_LEGEND, TYPE_LABELS as GREEN_TYPE_LABELS
 from layers.trees import fetch_trees, TREE_TYPES, FIELDS as TREE_FIELDS, SPECIES_EN
 from layers.amenities import fetch_amenities, AMENITY_STYLE, LEGEND as AMENITY_LEGEND
-from layers.toilets import fetch_toilets, TOILET_STYLE, LEGEND as TOILET_LEGEND
+from layers.toilets import fetch_toilets, TOILET_STYLE
 from layers.routes import fetch_routes, fetch_routes_full, ROUTE_STYLE, LEGEND as ROUTE_LEGEND
 from layers.bikeshare import fetch_bikeshare_stations
 from layers.noise import (
@@ -271,6 +271,45 @@ def _esc(value):
     so the stop-click name match still sees the original name.
     """
     return html.escape(str(value), quote=True).replace("`", "&#96;").replace("$", "&#36;")
+
+
+def _toilet_icon(kind, size=20):
+    """Toilet sign as inline SVG: a "WC" badge, or a male pictogram for the
+    Café Achteck urinals (men only). Used as the map marker and in the legend."""
+    colour = TOILET_STYLE[kind]["colour"]
+    if kind == "achteck":
+        glyph = ('<circle cx="10" cy="4.9" r="2.1" fill="#fff"/>'
+                 '<rect x="7.2" y="7.6" width="5.6" height="5.4" rx="1.3" fill="#fff"/>'
+                 '<rect x="7.8" y="12" width="1.8" height="5" rx="0.6" fill="#fff"/>'
+                 '<rect x="10.4" y="12" width="1.8" height="5" rx="0.6" fill="#fff"/>')
+    else:
+        glyph = ('<text x="10" y="13.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" '
+                 'font-weight="700" font-size="9.5" fill="#fff">WC</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 20 20" '
+            f'style="vertical-align:middle">'
+            f'<rect x="0.75" y="0.75" width="18.5" height="18.5" rx="4" fill="{colour}" '
+            f'stroke="#fff" stroke-width="1.5"/>{glyph}</svg>')
+
+
+@st.cache_data
+def _osm_timestamp():
+    """Data state of the OSM caches, written by layers.osm_extract."""
+    try:
+        with open("data/osm_meta.json", encoding="utf-8") as f:
+            return json.load(f)["timestamp"]
+    except (OSError, ValueError, KeyError):
+        return None
+
+
+def _osm_source():
+    """Legend source line for the OpenStreetMap layers, with the data date."""
+    line = tr("Quelle: OpenStreetMap", "Source: OpenStreetMap")
+    ts = _osm_timestamp()
+    if ts:
+        d = date.fromisoformat(ts[:10])
+        month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[d.month - 1]
+        line += tr(f", Stand {d:%d.%m.%Y}", f", as of {d.day} {month} {d.year}")
+    return line
 
 
 def _toilet_tooltip(t):
@@ -576,7 +615,7 @@ if show_routes:
         f'<span style="color:{colour}"><b>&#11834;</b></span> {label}<br>'
         for label, colour in ROUTE_LEGEND.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}</small>", unsafe_allow_html=True)
+    st.sidebar.markdown(f"<small>{legend_html}{_osm_source()}</small>", unsafe_allow_html=True)
     show_transport = st.sidebar.checkbox(tr("Haltestellen", "Stops"), value=True, key="lyr_stops")
     show_routes_full = st.sidebar.checkbox(tr("Vollständige Linien (außerhalb Moabits)", "Full routes (beyond Moabit)"),
                                            value=False, key="lyr_routes_full")
@@ -589,7 +628,7 @@ if show_cycling:
         f'<span style="color:{colour}"><b>&#11834;</b></span> {trl(label)}<br>'
         for label, colour in CYCLE_LEGEND.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}</small>", unsafe_allow_html=True)
+    st.sidebar.markdown(f"<small>{legend_html}{_osm_source()}</small>", unsafe_allow_html=True)
 show_bikeshare = st.sidebar.checkbox(tr("Leihräder", "Bike share"), value=False, key="lyr_bikeshare")
 if show_bikeshare:
     st.sidebar.markdown(
@@ -612,10 +651,13 @@ show_amenities = st.sidebar.checkbox(tr("Nahversorgung", "Local amenities"), val
 if show_amenities:
     legend_html = "".join(
         f'<span style="color:{colour}">&#9632;</span> {trl(label)}<br>'
-        for label, colour in {**AMENITY_LEGEND, **TOILET_LEGEND}.items()
+        for label, colour in AMENITY_LEGEND.items()
+    ) + "".join(
+        f'{_toilet_icon(kind, size="1.05em")} {trl(style["label"])}<br>'
+        for kind, style in TOILET_STYLE.items()
     )
     st.sidebar.markdown(
-        f"<small>{legend_html}"
+        f"<small>{legend_html}{_osm_source()}<br>"
         f"{tr('Toiletten: Öffentliche Toiletten Berlin', 'Toilets: Berlin public toilets register')}</small>",
         unsafe_allow_html=True)
 st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
@@ -625,7 +667,7 @@ if show_greenspaces:
         f'<span style="color:{colour}">&#9632;</span> {trl(label)}<br>'
         for label, colour in GREEN_LEGEND.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}</small>", unsafe_allow_html=True)
+    st.sidebar.markdown(f"<small>{legend_html}{_osm_source()}</small>", unsafe_allow_html=True)
 show_trees = st.sidebar.checkbox(tr("Bäume", "Trees"), value=False, key="lyr_trees")
 if show_trees:
     legend_html = "".join(
@@ -839,15 +881,10 @@ with tab_map:
                 tooltip=tooltip,
             ).add_to(_g)
         for t in toilets:
-            style = TOILET_STYLE[t["kind"]]
-            folium.CircleMarker(
+            folium.Marker(
                 location=[t["lat"], t["lon"]],
-                radius=6,
-                color=style["colour"],
-                fill=True,
-                fill_color=style["colour"],
-                fill_opacity=0.9,
-                weight=1.5,
+                icon=folium.DivIcon(html=_toilet_icon(t["kind"]), icon_size=(20, 20), icon_anchor=(10, 10),
+                                    class_name="toilet-icon"),
                 tooltip=_toilet_tooltip(t),
             ).add_to(_g)
 
