@@ -29,5 +29,8 @@ moabit-json-blob.ipynb
 moabit_transport.html
 files.zip
 
+# Geofabrik OSM extract (layers.osm_extract), ~300 MB
+osm/
+
 # Local secrets (CARTO API key) — never commit
 .streamlit/secrets.toml

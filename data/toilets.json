@@ -1,0 +1,98 @@
+[
+ {
+  "lat": 52.527415,
+  "lon": 13.330606,
+  "kind": "toilet",
+  "standort": "Waldstr. 1 Mittelinsel hinter Turmstr. 55",
+  "kategorie": "Berliner Toilette",
+  "betreiber": "Wall GmbH",
+  "hours": "24h",
+  "fee": 0.5,
+  "barrierefrei": "ja",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.526093,
+  "lon": 13.348095,
+  "kind": "toilet",
+  "standort": "Turmstr. ggü. 20a-21 vor ggü. Bandelstr.",
+  "kategorie": "Berliner Toilette",
+  "betreiber": "Wall GmbH",
+  "hours": "24h",
+  "fee": 0,
+  "barrierefrei": "ja",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.524996,
+  "lon": 13.335502,
+  "kind": "toilet",
+  "standort": "Alt-Moabit ggü. 81-82 vor Ottostr.",
+  "kategorie": "Berliner Toilette",
+  "betreiber": "Wall GmbH",
+  "hours": "24h",
+  "fee": 0.5,
+  "barrierefrei": "ja",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.533528,
+  "lon": 13.347014,
+  "kind": "achteck",
+  "standort": "Stephanplatz, Stephanstr. vor Havelberger Str.",
+  "kategorie": "Pissoir",
+  "betreiber": "Wall GmbH",
+  "hours": "24h",
+  "fee": 0,
+  "barrierefrei": "nein",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.533222,
+  "lon": 13.336778,
+  "kind": "achteck",
+  "standort": "Unionplatz, Siemensstr. vor Oldenburger Str.",
+  "kategorie": "Pissoir",
+  "betreiber": "Wall GmbH",
+  "hours": "24h",
+  "fee": 0,
+  "barrierefrei": "nein",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.532785,
+  "lon": 13.360581,
+  "kind": "toilet",
+  "standort": "Lehrter Straße 24e, 10557 Berlin",
+  "kategorie": "Partnertoilette im Geschäft",
+  "betreiber": "Zazza Moabit",
+  "hours": "Täglich 07:00-19:00",
+  "fee": 0,
+  "barrierefrei": "ja",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.524636,
+  "lon": 13.369861,
+  "kind": "toilet",
+  "standort": "Bahnhof Hauptbahnhof",
+  "kategorie": "Bahnhofstoilette",
+  "betreiber": "rail & fresh",
+  "hours": "24h",
+  "fee": 1,
+  "barrierefrei": "ja",
+  "wickeltisch": "nein"
+ },
+ {
+  "lat": 52.526019,
+  "lon": 13.343535,
+  "kind": "toilet",
+  "standort": "Wilhelms Burger, Kleiner Tiergarten",
+  "kategorie": "In Gastronomie/Einzelhandel",
+  "betreiber": "Pächter",
+  "hours": "Bei Öffnung des Restaurants",
+  "fee": null,
+  "barrierefrei": null,
+  "wickeltisch": null
+ }
+]

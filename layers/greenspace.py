@@ -83,8 +83,14 @@ def fetch_greenspaces():
 
     response = overpass_post(QUERY, timeout=30)
     response.raise_for_status()
-    elements = response.json()["elements"]
+    features = from_elements(response.json()["elements"])
+    with open(CACHE_PATH, "w", encoding="utf-8") as f:
+        json.dump(features, f)
+    return features
 
+
+def from_elements(elements):
+    """Cache features from the elements QUERY returns (Overpass or layers.osm_extract)."""
     boundary = load_boundary()
     features = []
     for el in elements:
@@ -98,7 +104,4 @@ def fetch_greenspaces():
                 features.append(feature)
         except Exception:
             continue
-
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
     return features

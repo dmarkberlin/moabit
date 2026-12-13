@@ -107,8 +107,15 @@ def fetch_routes():
 
     response = overpass_post(QUERY, timeout=60)
     response.raise_for_status()
-    elements = response.json()["elements"]
+    features = from_elements(response.json()["elements"])
+    with open(CACHE_PATH, "w", encoding="utf-8") as f:
+        json.dump(features, f)
+    return features
 
+
+def from_elements(elements):
+    """Route segments clipped to Moabit, from the relations QUERY returns
+    (Overpass or layers.osm_extract)."""
     boundary = load_boundary()
     features = []
     for el in _deduplicated_elements(elements):
@@ -134,9 +141,6 @@ def fetch_routes():
             except (GEOSException, ValueError, TypeError, KeyError):
                 # Malformed OSM geometry — skip this segment, keep the route.
                 continue
-
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
     return features
 
 
@@ -149,12 +153,15 @@ def fetch_routes_full():
     # not just the bbox-intersecting portion. We just skip the shapely clip.
     response = overpass_post(QUERY, timeout=60)
     response.raise_for_status()
-    elements = response.json()["elements"]
+    features = full_from_elements(response.json()["elements"])
+    with open(FULL_CACHE_PATH, "w", encoding="utf-8") as f:
+        json.dump(features, f)
+    return features
 
+
+def full_from_elements(elements):
+    """Unclipped route segments, from the relations QUERY returns."""
     features = []
     for el in _deduplicated_elements(elements):
         features.extend(_relation_to_features(el))
-
-    with open(FULL_CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
     return features

@@ -25,6 +25,7 @@ from layers.rent import YEARS as IBB_YEARS, ASKING_RENTS, BERLIN_MEDIAN_KEY
 from layers.greenspace import fetch_greenspaces, FEATURE_STYLE, LEGEND as GREEN_LEGEND, TYPE_LABELS as GREEN_TYPE_LABELS
 from layers.trees import fetch_trees, TREE_TYPES, FIELDS as TREE_FIELDS, SPECIES_EN
 from layers.amenities import fetch_amenities, AMENITY_STYLE, LEGEND as AMENITY_LEGEND
+from layers.toilets import fetch_toilets, TOILET_STYLE, LEGEND as TOILET_LEGEND
 from layers.routes import fetch_routes, fetch_routes_full, ROUTE_STYLE, LEGEND as ROUTE_LEGEND
 from layers.bikeshare import fetch_bikeshare_stations
 from layers.noise import (
@@ -124,6 +125,14 @@ _LABEL_EN = {
     # amenities
     "Schule": "School", "Kita": "Kita (nursery)", "Apotheke": "Pharmacy", "Arzt": "Doctor",
     "Klinik": "Clinic", "Supermarkt": "Supermarket", "Kiosk": "Corner shop (Kiosk)",
+    # public toilets (layers.toilets)
+    "Öffentliche Toilette": "Public toilet",
+    "Café Achteck (Pissoir, nur Männer)": "Café Achteck (urinal, men only)",
+    "Berliner Toilette": "Berliner Toilette (city toilet)", "Pissoir": "Urinal",
+    "Partnertoilette im Geschäft": "Partner toilet in a business",
+    "Bahnhofstoilette": "Station toilet", "In Gastronomie/Einzelhandel": "In a restaurant or shop",
+    "In öffentlichem Gebäude": "In a public building", "In Gebäude": "In a building",
+    "Parktoilette": "Park toilet",
     # green spaces
     "Park": "Park", "Garten": "Garden", "Rasenfläche": "Lawn", "Freizeitgelände": "Recreation ground",
     "Spielplatz": "Playground", "Sportstätte": "Sports ground",
@@ -264,6 +273,32 @@ def _esc(value):
     return html.escape(str(value), quote=True).replace("`", "&#96;").replace("$", "&#36;")
 
 
+def _toilet_tooltip(t):
+    """Tooltip for a public toilet (layers.toilets row)."""
+    yes_no = {"ja": tr("ja", "yes"), "nein": tr("nein", "no"), "zum Teil": tr("zum Teil", "partly")}
+    lines = [f"<b>{trl(TOILET_STYLE[t['kind']]['label'])}</b>", _esc(t["standort"])]
+    if t["kind"] != "achteck" and t["kategorie"]:
+        kind = trl(t["kategorie"])
+        if t["betreiber"] and t["betreiber"] not in ("Wall GmbH", "Pächter"):
+            kind += f" ({_esc(t['betreiber'])})"
+        lines.append(kind)
+    if t["hours"]:
+        hours = t["hours"]
+        if LANG == "en":
+            hours = (hours.replace("Täglich", "Daily")
+                          .replace("Bei Öffnung des Restaurants", "When the restaurant is open"))
+        lines.append(tr("Geöffnet: ", "Open: ") + _esc(hours).replace("\n", ", "))
+    if t["fee"] is not None:
+        fee = (tr("kostenlos", "free") if not t["fee"]
+               else tr(f"{t['fee']:.2f} €".replace(".", ","), f"€{t['fee']:.2f}"))
+        lines.append(tr("Gebühr: ", "Fee: ") + fee)
+    if t["barrierefrei"] in yes_no:
+        lines.append(tr("Barrierefrei: ", "Wheelchair accessible: ") + yes_no[t["barrierefrei"]])
+    if t["wickeltisch"] == "ja":
+        lines.append(tr("Wickeltisch", "Baby changing table"))
+    return "<br>".join(lines)
+
+
 def _tr_delay(text):
     """Station boards report punctuality in German; "+3 min" needs no translation."""
     return tr(text, "on time") if text == "pünktlich" else text
@@ -310,6 +345,10 @@ def get_trees():
 @st.cache_data(ttl=86400)
 def get_amenities():
     return fetch_amenities()
+
+@st.cache_data(ttl=86400)
+def get_toilets():
+    return fetch_toilets()
 
 @st.cache_data(ttl=86400)
 def get_routes():
@@ -573,9 +612,12 @@ show_amenities = st.sidebar.checkbox(tr("Nahversorgung", "Local amenities"), val
 if show_amenities:
     legend_html = "".join(
         f'<span style="color:{colour}">&#9632;</span> {trl(label)}<br>'
-        for label, colour in AMENITY_LEGEND.items()
+        for label, colour in {**AMENITY_LEGEND, **TOILET_LEGEND}.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}</small>", unsafe_allow_html=True)
+    st.sidebar.markdown(
+        f"<small>{legend_html}"
+        f"{tr('Toiletten: Öffentliche Toiletten Berlin', 'Toilets: Berlin public toilets register')}</small>",
+        unsafe_allow_html=True)
 st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
 show_greenspaces = st.sidebar.checkbox(tr("Grünflächen", "Green spaces"), value=False, key="lyr_greenspaces")
 if show_greenspaces:
@@ -686,6 +728,7 @@ with tab_map:
     if show_amenities:
         with st.spinner(tr("Lade Nahversorgung...", "Loading local amenities…")):
             amenities = get_amenities()
+            toilets = get_toilets()
 
     if show_routes:
         if show_routes_full:
@@ -794,6 +837,18 @@ with tab_map:
                 fill_opacity=0.9,
                 weight=1.5,
                 tooltip=tooltip,
+            ).add_to(_g)
+        for t in toilets:
+            style = TOILET_STYLE[t["kind"]]
+            folium.CircleMarker(
+                location=[t["lat"], t["lon"]],
+                radius=6,
+                color=style["colour"],
+                fill=True,
+                fill_color=style["colour"],
+                fill_opacity=0.9,
+                weight=1.5,
+                tooltip=_toilet_tooltip(t),
             ).add_to(_g)
 
     if show_routes:
