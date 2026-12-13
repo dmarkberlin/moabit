@@ -23,11 +23,13 @@ CACHE_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "toilets.json
 _WFS = "https://gdi.berlin.de/services/wfs/toiletten"
 _LAYER = "toiletten:toiletten"
 
-# Both drawn as a toilet sign in the same colour (app._toilet_icon): "WC" for
-# toilets, a male pictogram for the Café Achteck urinals (men only).
+# Drawn by app._toilet_icon in signage navy, the colour of WC signs: a "WC"
+# map pin for toilets, an octagon with a men's pictogram for the Café Achteck
+# urinals (men only). Dark enough to stay apart from the bright blue doctor
+# dots and cycle paths.
 TOILET_STYLE = {
-    "toilet":  {"colour": "#D81B60", "label": "Öffentliche Toilette"},
-    "achteck": {"colour": "#D81B60", "label": "Café Achteck (Pissoir, nur Männer)"},
+    "toilet":  {"colour": "#1A3E8C", "label": "Toilette"},
+    "achteck": {"colour": "#1A3E8C", "label": "Café Achteck"},
 }
 
 LEGEND = {v["label"]: v["colour"] for v in TOILET_STYLE.values()}

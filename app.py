@@ -126,8 +126,7 @@ _LABEL_EN = {
     "Schule": "School", "Kita": "Kita (nursery)", "Apotheke": "Pharmacy", "Arzt": "Doctor",
     "Klinik": "Clinic", "Supermarkt": "Supermarket", "Kiosk": "Corner shop (Kiosk)",
     # public toilets (layers.toilets)
-    "Öffentliche Toilette": "Public toilet",
-    "Café Achteck (Pissoir, nur Männer)": "Café Achteck (urinal, men only)",
+    "Toilette": "Toilet", "Café Achteck": "Café Achteck",
     "Berliner Toilette": "Berliner Toilette (city toilet)", "Pissoir": "Urinal",
     "Partnertoilette im Geschäft": "Partner toilet in a business",
     "Bahnhofstoilette": "Station toilet", "In Gastronomie/Einzelhandel": "In a restaurant or shop",
@@ -273,22 +272,39 @@ def _esc(value):
     return html.escape(str(value), quote=True).replace("`", "&#96;").replace("$", "&#36;")
 
 
-def _toilet_icon(kind, size=20):
-    """Toilet sign as inline SVG: a "WC" badge, or a male pictogram for the
-    Café Achteck urinals (men only). Used as the map marker and in the legend."""
+# Café Achteck glyph: the classic "men" pictogram, built from primitives (head
+# circle, neck, tapered torso, round-capped limbs) measured from a standard
+# men's-toilet sign; drawn in its own 290 x 490 units and scaled into the badge.
+_MAN_GLYPH = (
+    '<g transform="translate(5.54 2.45) scale(0.0308)" fill="#fff" stroke="#fff" stroke-linecap="round">'
+    '<circle cx="145" cy="55" r="43.5" stroke="none"/>'
+    '<rect x="132" y="90" width="26" height="22" stroke="none"/>'
+    '<polygon points="88,104 202,104 197,180 187,250 189,285 101,285 103,250 93,180" stroke="none"/>'
+    '<line x1="86" y1="128" x2="32" y2="256" stroke-width="42"/>'
+    '<line x1="204" y1="128" x2="258" y2="256" stroke-width="42"/>'
+    '<line x1="125" y1="270" x2="60" y2="455" stroke-width="48"/>'
+    '<line x1="165" y1="270" x2="230" y2="455" stroke-width="48"/>'
+    '</g>'
+)
+
+
+def _toilet_icon(kind, height="30px"):
+    """Toilet sign as inline SVG, used as map marker and in the legend: a map pin
+    with "WC" for toilets, an octagon (Achteck) with a men's pictogram for the
+    Café Achteck urinals (men only). Sized by height; width follows the shape."""
     colour = TOILET_STYLE[kind]["colour"]
     if kind == "achteck":
-        glyph = ('<circle cx="10" cy="4.9" r="2.1" fill="#fff"/>'
-                 '<rect x="7.2" y="7.6" width="5.6" height="5.4" rx="1.3" fill="#fff"/>'
-                 '<rect x="7.8" y="12" width="1.8" height="5" rx="0.6" fill="#fff"/>'
-                 '<rect x="10.4" y="12" width="1.8" height="5" rx="0.6" fill="#fff"/>')
+        vb = "0 0 20 20"
+        body = ('<polygon points="6.2,0.9 13.8,0.9 19.1,6.2 19.1,13.8 13.8,19.1 6.2,19.1 0.9,13.8 0.9,6.2" '
+                f'fill="{colour}" stroke="#fff" stroke-width="1.5"/>{_MAN_GLYPH}')
     else:
-        glyph = ('<text x="10" y="13.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" '
-                 'font-weight="700" font-size="9.5" fill="#fff">WC</text>')
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 20 20" '
-            f'style="vertical-align:middle">'
-            f'<rect x="0.75" y="0.75" width="18.5" height="18.5" rx="4" fill="{colour}" '
-            f'stroke="#fff" stroke-width="1.5"/>{glyph}</svg>')
+        vb = "0 0 22 30"
+        body = (f'<path d="M11 1.2C5.6 1.2 1.6 5.2 1.6 10.4c0 6.6 9.4 17.6 9.4 17.6s9.4-11 9.4-17.6'
+                f'C20.4 5.2 16.4 1.2 11 1.2Z" fill="{colour}" stroke="#fff" stroke-width="1.4"/>'
+                '<text x="11" y="13.6" text-anchor="middle" font-family="Arial,Helvetica,sans-serif" '
+                'font-weight="700" font-size="8.5" fill="#fff">WC</text>')
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{vb}" '
+            f'style="height:{height};width:auto;vertical-align:middle">{body}</svg>')
 
 
 @st.cache_data
@@ -312,10 +328,51 @@ def _osm_source():
     return line
 
 
+def _legend_item(swatch, label):
+    """One legend row: the swatch centred in a fixed-width column, so every
+    label starts at the same x whatever the swatch's shape or size."""
+    return (f'<div style="display:flex;align-items:center">'
+            f'<span style="flex:0 0 1.35em;display:flex;justify-content:center;margin-right:0.35em">'
+            f'{swatch}</span>{label}</div>')
+
+
+def _dot(colour):
+    """Circle swatch, for layers drawn as dots on the map."""
+    return (f'<span style="display:inline-block;width:0.72em;height:0.72em;border-radius:50%;'
+            f'background:{colour}"></span>')
+
+
+def _square(colour):
+    """Square swatch, for layers drawn as squares or areas on the map."""
+    return f'<span style="display:inline-block;width:0.68em;height:0.68em;background:{colour}"></span>'
+
+
+# Wohnlagen map marker: a small square (the addresses are buildings), which also
+# sets them apart from the round amenity dots. Same footprint as the old r=4 dot.
+_WOL_SQUARE_PX = 7
+
+
+def _sidebar_legend(legend_html, *sources):
+    """A layer legend in the sidebar. Its data sources are not printed but shown
+    on hover (title attribute), to keep the sidebar uncluttered."""
+    # A <div> styled like <small>, not <small> itself: the legend rows are block
+    # elements, which the Markdown renderer splits out of an inline <small>.
+    hover = ""
+    if sources:
+        title = html.escape("\n".join(sources), quote=True).replace("\n", "&#10;")
+        hover = f' title="{title}"'
+    style = "font-size:smaller;line-height:1.3"  # what <small> does + (";cursor:help" if sources else "")
+    st.sidebar.markdown(f'<div class="legend"{hover} style="{style}">{legend_html.removesuffix("<br>")}</div>',
+                        unsafe_allow_html=True)
+
+
 def _toilet_tooltip(t):
     """Tooltip for a public toilet (layers.toilets row)."""
     yes_no = {"ja": tr("ja", "yes"), "nein": tr("nein", "no"), "zum Teil": tr("zum Teil", "partly")}
-    lines = [f"<b>{trl(TOILET_STYLE[t['kind']]['label'])}</b>", _esc(t["standort"])]
+    lines = [f"<b>{trl(TOILET_STYLE[t['kind']]['label'])}</b>"]
+    if t["kind"] == "achteck":
+        lines.append(tr("Historisches Pissoir, nur Männer", "Historic urinal, men only"))
+    lines.append(_esc(t["standort"]))
     if t["kind"] != "achteck" and t["kategorie"]:
         kind = trl(t["kategorie"])
         if t["betreiber"] and t["betreiber"] not in ("Wall GmbH", "Pächter"):
@@ -615,7 +672,7 @@ if show_routes:
         f'<span style="color:{colour}"><b>&#11834;</b></span> {label}<br>'
         for label, colour in ROUTE_LEGEND.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}{_osm_source()}</small>", unsafe_allow_html=True)
+    _sidebar_legend(legend_html, _osm_source())
     show_transport = st.sidebar.checkbox(tr("Haltestellen", "Stops"), value=True, key="lyr_stops")
     show_routes_full = st.sidebar.checkbox(tr("Vollständige Linien (außerhalb Moabits)", "Full routes (beyond Moabit)"),
                                            value=False, key="lyr_routes_full")
@@ -628,7 +685,7 @@ if show_cycling:
         f'<span style="color:{colour}"><b>&#11834;</b></span> {trl(label)}<br>'
         for label, colour in CYCLE_LEGEND.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}{_osm_source()}</small>", unsafe_allow_html=True)
+    _sidebar_legend(legend_html, _osm_source())
 show_bikeshare = st.sidebar.checkbox(tr("Leihräder", "Bike share"), value=False, key="lyr_bikeshare")
 if show_bikeshare:
     st.sidebar.markdown(
@@ -643,41 +700,36 @@ st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
 show_wohnlagen = st.sidebar.checkbox(tr("Wohnlagenkarte", "Residential area rating"), value=False, key="lyr_wohnlagen")
 if show_wohnlagen:
     legend_html = "".join(
-        f'<span style="color:{v["colour"]}">&#9632;</span> {trl(v["label"])}<br>'
+        _legend_item(_square(v["colour"]), trl(v["label"]))
         for v in [WOL_STYLE["gut"], WOL_STYLE["mittel"], WOL_STYLE["einfach"]]
     )
-    st.sidebar.markdown(f"<small>{legend_html}</small>", unsafe_allow_html=True)
+    _sidebar_legend(legend_html)
 show_amenities = st.sidebar.checkbox(tr("Nahversorgung", "Local amenities"), value=False, key="lyr_amenities")
 if show_amenities:
     legend_html = "".join(
-        f'<span style="color:{colour}">&#9632;</span> {trl(label)}<br>'
+        _legend_item(_dot(colour), trl(label))
         for label, colour in AMENITY_LEGEND.items()
     ) + "".join(
-        f'{_toilet_icon(kind, size="1.05em")} {trl(style["label"])}<br>'
+        _legend_item(_toilet_icon(kind, height="1.3em" if kind == "toilet" else "1.05em"), trl(style["label"]))
         for kind, style in TOILET_STYLE.items()
     )
-    st.sidebar.markdown(
-        f"<small>{legend_html}{_osm_source()}<br>"
-        f"{tr('Toiletten: Öffentliche Toiletten Berlin', 'Toilets: Berlin public toilets register')}</small>",
-        unsafe_allow_html=True)
+    _sidebar_legend(legend_html, _osm_source(),
+                    tr("Toiletten: Öffentliche Toiletten Berlin", "Toilets: Berlin public toilets register"))
 st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
 show_greenspaces = st.sidebar.checkbox(tr("Grünflächen", "Green spaces"), value=False, key="lyr_greenspaces")
 if show_greenspaces:
     legend_html = "".join(
-        f'<span style="color:{colour}">&#9632;</span> {trl(label)}<br>'
+        _legend_item(_square(colour), trl(label))
         for label, colour in GREEN_LEGEND.items()
     )
-    st.sidebar.markdown(f"<small>{legend_html}{_osm_source()}</small>", unsafe_allow_html=True)
+    _sidebar_legend(legend_html, _osm_source())
 show_trees = st.sidebar.checkbox(tr("Bäume", "Trees"), value=False, key="lyr_trees")
 if show_trees:
     legend_html = "".join(
-        f'<span style="color:{t["colour"]}">&#9679;</span> {trl(t["label"])}<br>'
+        _legend_item(_dot(t["colour"]), trl(t["label"]))
         for t in TREE_TYPES.values()
     )
-    st.sidebar.markdown(
-        f"<small>{legend_html}{tr('Quelle: Baumbestand Berlin (GRIS)', 'Source: Berlin tree register (GRIS)')}</small>",
-        unsafe_allow_html=True,
-    )
+    _sidebar_legend(legend_html, tr("Quelle: Baumbestand Berlin (GRIS)", "Source: Berlin tree register (GRIS)"))
 show_airquality = st.sidebar.checkbox(tr("Luftqualität", "Air quality"), value=False, key="lyr_airquality")
 show_noise = st.sidebar.checkbox(tr("Lärmkarte", "Noise map"), value=False, key="lyr_noise")
 noise_year = "2022"
@@ -711,10 +763,7 @@ if show_noise:
             ("line", NOISE04_UNRATED, tr("ohne Bewertung", "not rated"))
         ]
         _noise_source_line = tr("Quelle: Umweltatlas Berlin 2004", "Source: Berlin Environmental Atlas 2004")
-    st.sidebar.markdown(
-        f"<small>{_metric}{_legend_rows_html(_noise_items, NOISE_OPACITY[noise_year])}{_noise_source_line}</small>",
-        unsafe_allow_html=True,
-    )
+    _sidebar_legend(f"{_metric}{_legend_rows_html(_noise_items, NOISE_OPACITY[noise_year])}", _noise_source_line)
     # Same legend on the map, next to the colours it explains.
     _map_legend_html = (
         '<div style="background:rgba(14,17,23,0.88);color:#fafafa;padding:6px 9px;border-radius:6px;'
@@ -883,7 +932,10 @@ with tab_map:
         for t in toilets:
             folium.Marker(
                 location=[t["lat"], t["lon"]],
-                icon=folium.DivIcon(html=_toilet_icon(t["kind"]), icon_size=(20, 20), icon_anchor=(10, 10),
+                # The pin's tip marks the spot; the octagon is centred on it.
+                icon=folium.DivIcon(html=_toilet_icon(t["kind"], "30px" if t["kind"] == "toilet" else "20px"),
+                                    icon_size=(22, 30) if t["kind"] == "toilet" else (20, 20),
+                                    icon_anchor=(11, 29) if t["kind"] == "toilet" else (10, 10),
                                     class_name="toilet-icon"),
                 tooltip=_toilet_tooltip(t),
             ).add_to(_g)
@@ -964,26 +1016,27 @@ with tab_map:
         _wol_features = [
             {**f, "properties": {**f["properties"],
                                  "strasse": _esc(f["properties"].get("strasse", "")),
-                                 "hnr": _esc(f["properties"].get("hnr", "")),
+                                 "hnr": _esc(f["properties"].get("hnr", "").lstrip("0") or f["properties"].get("hnr", "")),  # "009" -> "9"
                                  "wol_label": trl(WOL_STYLE.get(f["properties"].get("wol", ""), {}).get(
                                      "label", f["properties"].get("wol", "")))}}
             for f in wohnlagen
         ]
-        folium.GeoJson(
-            {"type": "FeatureCollection", "features": _wol_features},
-            style_function=lambda feature: {
-                "radius": 4,
-                "color": wol_colours.get(feature["properties"].get("wol", ""), "#888888"),
-                "fillColor": wol_colours.get(feature["properties"].get("wol", ""), "#888888"),
-                "fillOpacity": 0.7,
-                "weight": 0,
-            },
-            marker=folium.CircleMarker(radius=4, weight=0, fill=True, fill_opacity=0.7),
-            tooltip=folium.GeoJsonTooltip(
-                fields=["strasse", "hnr", "wol_label"],
-                aliases=[tr("Straße:", "Street:"), tr("Nr.:", "No.:"), tr("Wohnlage:", "Rating:")],
-            ),
-        ).add_to(_g)
+        # One GeoJson per rating: a marker icon is shared by all features of a
+        # layer (style_function cannot recolour a DivIcon), so colour per layer.
+        _px = _WOL_SQUARE_PX
+        for _wol in sorted({f["properties"].get("wol", "") for f in _wol_features}):
+            _colour = wol_colours.get(_wol, "#888888")
+            folium.GeoJson(
+                {"type": "FeatureCollection",
+                 "features": [f for f in _wol_features if f["properties"].get("wol", "") == _wol]},
+                marker=folium.Marker(icon=folium.DivIcon(
+                    html=f'<div style="width:{_px}px;height:{_px}px;background:{_colour};opacity:0.7"></div>',
+                    icon_size=(_px, _px), icon_anchor=(_px / 2, _px / 2), class_name="wol-square")),
+                tooltip=folium.GeoJsonTooltip(
+                    fields=["strasse", "hnr", "wol_label"],
+                    aliases=[tr("Straße:", "Street:"), tr("Nr.:", "No.:"), tr("Wohnlage:", "Rating:")],
+                ),
+            ).add_to(_g)
 
     if show_transport:
         _g = _fg("Haltestellen")
