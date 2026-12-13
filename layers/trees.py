@@ -11,11 +11,12 @@ queries the WFS. Regenerate with:
 """
 import json
 import os
+import time
 
 import requests
 from shapely.geometry import Point
 
-from layers.utils import load_boundary
+from layers.utils import load_boundary, set_stand
 
 CACHE_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "trees.json")
 
@@ -154,6 +155,7 @@ def precompute():
     with open(CACHE_PATH, "w", encoding="utf-8") as f:
         json.dump({"fields": FIELDS, "rows": rows}, f, ensure_ascii=False, separators=(",", ":"))
     by_type = {k: sum(r[2] == k for r in rows) for k in TREE_TYPES}
+    set_stand("trees", time.strftime("%Y-%m-%d"))
     print(f"Wrote {CACHE_PATH}: {len(rows)} trees {by_type}, "
           f"{os.path.getsize(CACHE_PATH) / 1e6:.2f} MB")
 

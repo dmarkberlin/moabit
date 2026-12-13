@@ -1,29 +1,8 @@
-import json
-import os
 from shapely.geometry import Point
-from layers.overpass import overpass_post
-from layers.utils import load_boundary
+from layers.utils import load_boundary, load_cache
 
 CACHE_PATH = "data/amenities.json"
 BBOX = "(52.5165,13.3110,52.5420,13.3720)"
-
-QUERY = f"""
-[out:json][timeout:25];
-(
-  node["amenity"="school"]{BBOX};
-  way["amenity"="school"]{BBOX};
-  relation["amenity"="school"]{BBOX};
-  node["amenity"="kindergarten"]{BBOX};
-  way["amenity"="kindergarten"]{BBOX};
-  relation["amenity"="kindergarten"]{BBOX};
-  node["amenity"="pharmacy"]{BBOX};
-  node["amenity"="doctors"]{BBOX};
-  node["amenity"="clinic"]{BBOX};
-  node["shop"="supermarket"]{BBOX};
-  node["shop"="convenience"]{BBOX};
-);
-out center;
-"""
 
 # Dashboard Material palette. Assignments are arbitrary except that the two
 # health types stay adjacent (blue/cyan) and the two retail types stay adjacent
@@ -49,20 +28,10 @@ def _get_coords(el):
     return None
 
 def fetch_amenities():
-    if os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, encoding="utf-8") as f:
-            return json.load(f)
-
-    response = overpass_post(QUERY, timeout=30)
-    response.raise_for_status()
-    features = from_elements(response.json()["elements"])
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
-    return features
-
+    return load_cache(CACHE_PATH)
 
 def from_elements(elements):
-    """Cache rows from the elements QUERY returns (Overpass or layers.osm_extract)."""
+    """Cache rows from the OSM elements layers.osm_extract builds (Overpass JSON shape)."""
     boundary = load_boundary()
     features = []
     seen = set()

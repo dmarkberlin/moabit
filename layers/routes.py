@@ -1,23 +1,9 @@
-import json
-import os
 from shapely.errors import GEOSException
 from shapely.geometry import shape, LineString, MultiLineString
-from layers.overpass import overpass_post
-from layers.utils import load_boundary
+from layers.utils import load_boundary, load_cache
 CACHE_PATH      = "data/routes.json"
 FULL_CACHE_PATH = "data/routes_full.json"
 BBOX            = "(52.5165,13.3110,52.5420,13.3720)"
-
-QUERY = f"""
-[out:json][timeout:60];
-(
-  relation["route"="bus"]{BBOX};
-  relation["route"="tram"]{BBOX};
-  relation["route"="subway"]{BBOX};
-  relation["route"="light_rail"]{BBOX};
-);
-out geom;
-"""
 
 
 # Mode colours are deliberately NOT part of the dashboard's Material palette:
@@ -101,21 +87,12 @@ def _deduplicated_elements(elements):
 
 
 def fetch_routes():
-    if os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, encoding="utf-8") as f:
-            return json.load(f)
-
-    response = overpass_post(QUERY, timeout=60)
-    response.raise_for_status()
-    features = from_elements(response.json()["elements"])
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
-    return features
+    return load_cache(CACHE_PATH)
 
 
 def from_elements(elements):
-    """Route segments clipped to Moabit, from the relations QUERY returns
-    (Overpass or layers.osm_extract)."""
+    """Route segments clipped to Moabit, from the route relations layers.osm_extract
+    builds (Overpass JSON shape)."""
     boundary = load_boundary()
     features = []
     for el in _deduplicated_elements(elements):
@@ -145,22 +122,11 @@ def from_elements(elements):
 
 
 def fetch_routes_full():
-    if os.path.exists(FULL_CACHE_PATH):
-        with open(FULL_CACHE_PATH, encoding="utf-8") as f:
-            return json.load(f)
-
-    # Reuse the same bbox query — out geom already returns full member geometry,
-    # not just the bbox-intersecting portion. We just skip the shapely clip.
-    response = overpass_post(QUERY, timeout=60)
-    response.raise_for_status()
-    features = full_from_elements(response.json()["elements"])
-    with open(FULL_CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
-    return features
+    return load_cache(FULL_CACHE_PATH)
 
 
 def full_from_elements(elements):
-    """Unclipped route segments, from the relations QUERY returns."""
+    """Unclipped route segments, from the same route relations."""
     features = []
     for el in _deduplicated_elements(elements):
         features.extend(_relation_to_features(el))

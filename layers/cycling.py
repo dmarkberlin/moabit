@@ -1,18 +1,6 @@
-import json
-import os
-from layers.overpass import overpass_post
+from layers.utils import load_cache
 CACHE_PATH = "data/cycle_lanes.json"
 BBOX = "(52.5165,13.3110,52.5420,13.3720)"
-
-QUERY = f"""
-[out:json][timeout:25];
-(
-  way["highway"="cycleway"]{BBOX};
-  way["cycleway"~"lane|track|opposite_lane"]{BBOX};
-  way["bicycle"="designated"]{BBOX};
-);
-out geom;
-"""
 
 # Dashboard Material palette. "other" is deliberately NOT purple: bus routes are
 # BVG purple (#A5027D) and the two layers are commonly shown together. Pink is
@@ -38,12 +26,5 @@ def lane_style(tags):
     return _LANE_COLOURS["other"]
 
 def fetch_cycle_lanes():
-    if os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, encoding="utf-8") as f:
-            return json.load(f)
-    response = overpass_post(QUERY, timeout=30)
-    response.raise_for_status()
-    elements = response.json()["elements"]
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(elements, f)
-    return elements
+    # Raw OSM way elements (Overpass JSON shape), built by layers.osm_extract.
+    return load_cache(CACHE_PATH)

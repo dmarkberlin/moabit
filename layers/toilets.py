@@ -12,11 +12,12 @@ queries the WFS. Regenerate with:
 """
 import json
 import os
+import time
 
 import requests
 from shapely.geometry import Point
 
-from layers.utils import load_boundary
+from layers.utils import load_boundary, set_stand
 
 CACHE_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "toilets.json")
 
@@ -90,6 +91,7 @@ def precompute():
     with open(CACHE_PATH, "w", encoding="utf-8") as f:
         json.dump(rows, f, ensure_ascii=False, indent=1)
     by_kind = {k: sum(r["kind"] == k for r in rows) for k in TOILET_STYLE}
+    set_stand("toilets", time.strftime("%Y-%m-%d"))
     print(f"Wrote {CACHE_PATH}: {len(rows)} toilets {by_kind}")
 
 

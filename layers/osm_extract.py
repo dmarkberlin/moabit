@@ -1,6 +1,6 @@
 """Refresh the OpenStreetMap layers from Geofabrik's Brandenburg (mit Berlin) extract.
 
-Replaces the Overpass API, which refuses this machine. Downloads
+Replaced the Overpass API (which refuses this machine). Downloads
 brandenburg-latest.osm.pbf (Berlin and Brandenburg in one file, ~300 MB) into
 osm/ (gitignored) when Geofabrik has a newer one, checks its MD5, then rebuilds
 the committed caches:
@@ -10,14 +10,15 @@ the committed caches:
     data/greenspaces.json   layers.greenspace
     data/routes.json        layers.routes (clipped to Moabit)
     data/routes_full.json   layers.routes ("Vollständige Linien")
-    data/osm_meta.json      the extract's data timestamp, shown as "Stand" in the legends
+    data/stand.json "osm"   the extract's data timestamp, shown as "Stand" in the app
 
 The Brandenburg file rather than Berlin's: the full S5 and S7 run out to
 Strausberg and Potsdam, which a Berlin-only extract would cut off.
 
-For each layer this reproduces the elements its Overpass QUERY returned
-(same filters, same bbox semantics, same JSON shape, same order), then runs
-them through that layer's own from_elements(), so the processing is shared.
+For each layer this reproduces what the layer's Overpass query used to return
+(same filters, same bbox semantics, Overpass JSON shape, same order) and runs
+it through that layer's own from_elements(). The filters are the constants
+below (ROUTE_TYPES, AREA_AMENITIES, ..., _is_cycle, _is_green).
 
     python -m layers.osm_extract            # download if newer, rebuild if downloaded
     python -m layers.osm_extract --force    # rebuild from the local file regardless
@@ -38,9 +39,9 @@ import requests
 from shapely.geometry import LineString, Point, box
 
 from layers import amenities, cycling, greenspace, routes
+from layers.utils import set_stand
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
-META_PATH = "data/osm_meta.json"
 URL = "https://download.geofabrik.de/europe/germany/brandenburg-latest.osm.pbf"
 PBF = os.path.join(ROOT, "osm", "brandenburg-latest.osm.pbf")
 # A plain client name rather than the requests default; nothing identifying.
@@ -282,8 +283,7 @@ def build(pbf=PBF):
         with open(path, "w", encoding="utf-8") as f:
             json.dump(rows, f)
         print(f"  {rel_path}: {before} -> {len(rows)}")
-    with open(os.path.join(ROOT, META_PATH), "w", encoding="utf-8") as f:
-        json.dump({"source": "Geofabrik brandenburg-latest.osm.pbf", "timestamp": stamp}, f)
+    set_stand("osm", stamp)
     print(f"  OSM data as of {stamp}")
 
 

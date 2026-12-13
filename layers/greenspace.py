@@ -1,24 +1,8 @@
-import json
-import os
 from shapely.geometry import shape
-from layers.overpass import overpass_post
-from layers.utils import load_boundary
+from layers.utils import load_boundary, load_cache
 
 CACHE_PATH = "data/greenspaces.json"
 BBOX = "(52.5165,13.3110,52.5420,13.3720)"
-
-QUERY = f"""
-[out:json][timeout:25];
-(
-  way["leisure"="park"]{BBOX};
-  way["leisure"="garden"]{BBOX};
-  way["landuse"="grass"]{BBOX};
-  way["landuse"="recreation_ground"]{BBOX};
-  way["leisure"="playground"]{BBOX};
-  way["leisure"="sports_centre"]{BBOX};
-);
-out geom;
-"""
 
 # Dashboard Material palette. The three vegetated types stay in the green family
 # (park → garden → grass, darkest to lightest); the built types take contrasting
@@ -62,7 +46,7 @@ TYPE_LABELS = {
 LEGEND = {TYPE_LABELS[key]: colour for key, colour in _GREEN_COLOURS.items()}
 
 def _way_to_geojson(el):
-    """Convert an Overpass way with geometry to a GeoJSON feature."""
+    """Convert a way element with geometry (Overpass JSON shape) to a GeoJSON feature."""
     coords = [[n["lon"], n["lat"]] for n in el.get("geometry", [])]
     if len(coords) < 3:
         return None
@@ -77,20 +61,11 @@ def _way_to_geojson(el):
     }
 
 def fetch_greenspaces():
-    if os.path.exists(CACHE_PATH):
-        with open(CACHE_PATH, encoding="utf-8") as f:
-            return json.load(f)
-
-    response = overpass_post(QUERY, timeout=30)
-    response.raise_for_status()
-    features = from_elements(response.json()["elements"])
-    with open(CACHE_PATH, "w", encoding="utf-8") as f:
-        json.dump(features, f)
-    return features
+    return load_cache(CACHE_PATH)
 
 
 def from_elements(elements):
-    """Cache features from the elements QUERY returns (Overpass or layers.osm_extract)."""
+    """Cache features from the OSM elements layers.osm_extract builds (Overpass JSON shape)."""
     boundary = load_boundary()
     features = []
     for el in elements:

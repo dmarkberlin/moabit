@@ -26,6 +26,7 @@ from layers.greenspace import fetch_greenspaces, FEATURE_STYLE, LEGEND as GREEN_
 from layers.trees import fetch_trees, TREE_TYPES, FIELDS as TREE_FIELDS, SPECIES_EN
 from layers.amenities import fetch_amenities, AMENITY_STYLE, LEGEND as AMENITY_LEGEND
 from layers.toilets import fetch_toilets, TOILET_STYLE
+from layers.utils import get_stand
 from layers.routes import fetch_routes, fetch_routes_full, ROUTE_STYLE, LEGEND as ROUTE_LEGEND
 from layers.bikeshare import fetch_bikeshare_stations
 from layers.noise import (
@@ -207,21 +208,22 @@ def tr_species(name):
 NOISE_OPACITY = {"2022": 0.5, "2004": 0.8}
 
 
-def _swatch_html(kind, colour, size="0.75em", opacity=1.0):
+def _swatch_html(kind, colour, size="0.68em", opacity=1.0):
     # Swatches use the layer's own opacity, so on the dark background they look
-    # like the colours actually drawn on the (dark) map.
+    # like the colours actually drawn on the (dark) map. Placement and spacing
+    # come from _legend_item's column.
     if kind == "line":
-        return (f'<span style="display:inline-block;width:1.4em;height:0.22em;background:{colour};'
-                f'opacity:{opacity};vertical-align:0.2em;margin-right:0.35em"></span>')
+        return (f'<span style="display:inline-block;width:1.35em;height:0.22em;background:{colour};'
+                f'opacity:{opacity}"></span>')
     if kind == "none":
         return (f'<span style="display:inline-block;width:{size};height:{size};box-sizing:border-box;'
-                f'border:1px solid rgba(250,250,250,0.6);vertical-align:-0.05em;margin-right:0.35em"></span>')
+                f'border:1px solid rgba(250,250,250,0.6)"></span>')
     return (f'<span style="display:inline-block;width:{size};height:{size};background:{colour};'
-            f'opacity:{opacity};vertical-align:-0.05em;margin-right:0.35em"></span>')
+            f'opacity:{opacity}"></span>')
 
 
 def _legend_rows_html(items, opacity=1.0):
-    return "".join(f"<div>{_swatch_html(k, c, opacity=opacity)}{label}</div>" for k, c, label in items)
+    return "".join(_legend_item(_swatch_html(k, c, opacity=opacity), label) for k, c, label in items)
 
 
 class _MapLegend(MacroElement):
@@ -307,25 +309,25 @@ def _toilet_icon(kind, height="30px"):
             f'style="height:{height};width:auto;vertical-align:middle">{body}</svg>')
 
 
-@st.cache_data
-def _osm_timestamp():
-    """Data state of the OSM caches, written by layers.osm_extract."""
-    try:
-        with open("data/osm_meta.json", encoding="utf-8") as f:
-            return json.load(f)["timestamp"]
-    except (OSError, ValueError, KeyError):
-        return None
+@st.cache_data(ttl=3600)
+def _stand_all():
+    """Data dates of the refreshed sources (data/stand.json, see layers.utils)."""
+    return get_stand()
 
 
-def _osm_source():
-    """Legend source line for the OpenStreetMap layers, with the data date."""
-    line = tr("Quelle: OpenStreetMap", "Source: OpenStreetMap")
-    ts = _osm_timestamp()
+def _src(de, en, stand_key=None):
+    """A layer's source note (legend hover), with its data date if it has one."""
+    line = tr(de, en)
+    ts = _stand_all().get(stand_key) if stand_key else None
     if ts:
         d = date.fromisoformat(ts[:10])
         month = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()[d.month - 1]
         line += tr(f", Stand {d:%d.%m.%Y}", f", as of {d.day} {month} {d.year}")
     return line
+
+
+def _src_osm():
+    return _src("Quelle: OpenStreetMap", "Source: OpenStreetMap", "osm")
 
 
 def _legend_item(swatch, label):
@@ -353,17 +355,16 @@ _WOL_SQUARE_PX = 7
 
 
 def _sidebar_legend(legend_html, *sources):
-    """A layer legend in the sidebar. Its data sources are not printed but shown
-    on hover (title attribute), to keep the sidebar uncluttered."""
-    # A <div> styled like <small>, not <small> itself: the legend rows are block
-    # elements, which the Markdown renderer splits out of an inline <small>.
-    hover = ""
+    """A layer legend in the sidebar. Its sources are not printed but shown on
+    hover (title attribute), to keep the sidebar uncluttered."""
+    # A <div> styled like <small> (font-size:smaller), not <small> itself: the
+    # legend rows are block elements, which the Markdown renderer splits out of
+    # an inline <small>.
+    attrs, style = "", "font-size:smaller;line-height:1.3"
     if sources:
-        title = html.escape("\n".join(sources), quote=True).replace("\n", "&#10;")
-        hover = f' title="{title}"'
-    style = "font-size:smaller;line-height:1.3"  # what <small> does + (";cursor:help" if sources else "")
-    st.sidebar.markdown(f'<div class="legend"{hover} style="{style}">{legend_html.removesuffix("<br>")}</div>',
-                        unsafe_allow_html=True)
+        attrs = ' title="{}"'.format(html.escape("\n".join(sources), quote=True).replace("\n", "&#10;"))
+        style += ";cursor:help"
+    st.sidebar.markdown(f'<div class="legend"{attrs} style="{style}">{legend_html}</div>', unsafe_allow_html=True)
 
 
 def _toilet_tooltip(t):
@@ -668,11 +669,9 @@ st.sidebar.title(tr("Ebenen", "Layers"))
 show_routes = st.sidebar.checkbox(tr("Verkehrslinien", "Public transport lines"), value=True, key="lyr_routes")
 show_routes_full = False
 if show_routes:
-    legend_html = "".join(
-        f'<span style="color:{colour}"><b>&#11834;</b></span> {label}<br>'
-        for label, colour in ROUTE_LEGEND.items()
-    )
-    _sidebar_legend(legend_html, _osm_source())
+    _sidebar_legend("".join(_legend_item(_swatch_html("line", colour), label)
+                            for label, colour in ROUTE_LEGEND.items()),
+                    _src_osm(), tr("Haltestellen: VBB-Fahrplandaten (GTFS)", "Stops: VBB timetable data (GTFS)"))
     show_transport = st.sidebar.checkbox(tr("Haltestellen", "Stops"), value=True, key="lyr_stops")
     show_routes_full = st.sidebar.checkbox(tr("Vollständige Linien (außerhalb Moabits)", "Full routes (beyond Moabit)"),
                                            value=False, key="lyr_routes_full")
@@ -681,21 +680,16 @@ else:
 st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
 show_cycling = st.sidebar.checkbox(tr("Radwege", "Cycle lanes"), value=False, key="lyr_cycling")
 if show_cycling:
-    legend_html = "".join(
-        f'<span style="color:{colour}"><b>&#11834;</b></span> {trl(label)}<br>'
-        for label, colour in CYCLE_LEGEND.items()
-    )
-    _sidebar_legend(legend_html, _osm_source())
+    _sidebar_legend("".join(_legend_item(_swatch_html("line", colour), trl(label))
+                            for label, colour in CYCLE_LEGEND.items()), _src_osm())
 show_bikeshare = st.sidebar.checkbox(tr("Leihräder", "Bike share"), value=False, key="lyr_bikeshare")
 if show_bikeshare:
-    st.sidebar.markdown(
-        "<small>"
-        f'<span style="color:green">&#9679;</span> {tr("Räder verfügbar", "Bikes available")}<br>'
-        f'<span style="color:orange">&#9679;</span> {tr("Wenige Räder (1–2)", "Few bikes (1–2)")}<br>'
-        f'<span style="color:red">&#9679;</span> {tr("Keine Räder", "No bikes")}'
-        "</small>",
-        unsafe_allow_html=True,
-    )
+    # The map pins' own colours (Leaflet awesome-markers green/orange/red).
+    _sidebar_legend(
+        _legend_item(_dot("#72AF26"), tr("Räder verfügbar", "Bikes available"))
+        + _legend_item(_dot("#F69730"), tr("Wenige Räder (1–2)", "Few bikes (1–2)"))
+        + _legend_item(_dot("#D63E2A"), tr("Keine Räder", "No bikes")),
+        tr("Quelle: nextbike, Live-Daten", "Source: nextbike, live data"))
 st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
 show_wohnlagen = st.sidebar.checkbox(tr("Wohnlagenkarte", "Residential area rating"), value=False, key="lyr_wohnlagen")
 if show_wohnlagen:
@@ -703,7 +697,9 @@ if show_wohnlagen:
         _legend_item(_square(v["colour"]), trl(v["label"]))
         for v in [WOL_STYLE["gut"], WOL_STYLE["mittel"], WOL_STYLE["einfach"]]
     )
-    _sidebar_legend(legend_html)
+    _sidebar_legend(legend_html, tr(
+        "Quelle: Wohnlagen nach Adressen zum Berliner Mietspiegel 2024, Geoportal Berlin",
+        "Source: residential area ratings by address, Berlin rent index (Mietspiegel) 2024, Geoportal Berlin"))
 show_amenities = st.sidebar.checkbox(tr("Nahversorgung", "Local amenities"), value=False, key="lyr_amenities")
 if show_amenities:
     legend_html = "".join(
@@ -713,8 +709,8 @@ if show_amenities:
         _legend_item(_toilet_icon(kind, height="1.3em" if kind == "toilet" else "1.05em"), trl(style["label"]))
         for kind, style in TOILET_STYLE.items()
     )
-    _sidebar_legend(legend_html, _osm_source(),
-                    tr("Toiletten: Öffentliche Toiletten Berlin", "Toilets: Berlin public toilets register"))
+    _sidebar_legend(legend_html, _src_osm(),
+                    _src("Toiletten: Öffentliche Toiletten Berlin", "Toilets: Berlin public toilets register", "toilets"))
 st.sidebar.markdown("<hr style='margin:4px 0'>", unsafe_allow_html=True)
 show_greenspaces = st.sidebar.checkbox(tr("Grünflächen", "Green spaces"), value=False, key="lyr_greenspaces")
 if show_greenspaces:
@@ -722,14 +718,14 @@ if show_greenspaces:
         _legend_item(_square(colour), trl(label))
         for label, colour in GREEN_LEGEND.items()
     )
-    _sidebar_legend(legend_html, _osm_source())
+    _sidebar_legend(legend_html, _src_osm())
 show_trees = st.sidebar.checkbox(tr("Bäume", "Trees"), value=False, key="lyr_trees")
 if show_trees:
     legend_html = "".join(
         _legend_item(_dot(t["colour"]), trl(t["label"]))
         for t in TREE_TYPES.values()
     )
-    _sidebar_legend(legend_html, tr("Quelle: Baumbestand Berlin (GRIS)", "Source: Berlin tree register (GRIS)"))
+    _sidebar_legend(legend_html, _src("Quelle: Baumbestand Berlin (GRIS)", "Source: Berlin tree register (GRIS)", "trees"))
 show_airquality = st.sidebar.checkbox(tr("Luftqualität", "Air quality"), value=False, key="lyr_airquality")
 show_noise = st.sidebar.checkbox(tr("Lärmkarte", "Noise map"), value=False, key="lyr_noise")
 noise_year = "2022"
@@ -751,7 +747,6 @@ if show_noise:
         _noise_items = [("none", None, f"{_bands[0][0]} dB(A) ({tr('nicht eingefärbt', 'not coloured')})")] + [
             ("box", colour, f"{band} dB(A)") for band, colour in _bands[1:]
         ]
-        _noise_source_line = tr("Quelle: Strategische Lärmkarten Berlin 2022", "Source: Berlin strategic noise maps 2022")
     else:
         noise_source = st.sidebar.radio(tr("Quelle", "Source"), ["Straße", "Schiene"],
                                         format_func=trl, horizontal=True, key="noise_source_2004")
@@ -762,8 +757,10 @@ if show_noise:
         _noise_items = [("line", colour, f"{band} dB(A)") for band, colour in NOISE04_LEGEND] + [
             ("line", NOISE04_UNRATED, tr("ohne Bewertung", "not rated"))
         ]
-        _noise_source_line = tr("Quelle: Umweltatlas Berlin 2004", "Source: Berlin Environmental Atlas 2004")
-    _sidebar_legend(f"{_metric}{_legend_rows_html(_noise_items, NOISE_OPACITY[noise_year])}", _noise_source_line)
+    _sidebar_legend(f"<div>{_metric}</div>{_legend_rows_html(_noise_items, NOISE_OPACITY[noise_year])}",
+                    tr("Quelle: Strategische Lärmkarten Berlin 2022", "Source: Berlin strategic noise maps 2022")
+                    if noise_year == "2022" else
+                    tr("Quelle: Umweltatlas Berlin 2004", "Source: Berlin Environmental Atlas 2004"))
     # Same legend on the map, next to the colours it explains.
     _map_legend_html = (
         '<div style="background:rgba(14,17,23,0.88);color:#fafafa;padding:6px 9px;border-radius:6px;'
